@@ -1,0 +1,51 @@
+# =====================================================================
+# Entidades base del catálogo (bootstrap).
+#
+# ¿Por qué existe este archivo?
+# El 'backstage-values.yaml' de la Fase 1 arranca con catalog.locations: []
+# es decir, un catálogo VACÍO. Sin al menos un Group o un User registrado,
+# el widget 'OwnerPicker' del formulario no tiene nada que ofrecer y el
+# desarrollador no puede completar el campo 'owner' -> no puede lanzar el
+# Golden Path.
+#
+# Registra este archivo en Backstage ANTES del template.yaml.
+#
+# Un solo archivo YAML puede contener varias entidades separadas por '---'.
+# =====================================================================
+
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: plataforma
+  title: "Equipo de Plataforma"
+  description: "Equipo responsable del Developer Control Plane y los Golden Paths"
+spec:
+  type: team
+  profile:
+    displayName: "Equipo de Plataforma"
+  children: []
+
+---
+apiVersion: backstage.io/v1alpha1
+kind: User
+metadata:
+  name: guest
+  description: "Usuario de desarrollo local (auth provider 'guest' de la Fase 1)"
+spec:
+  profile:
+    displayName: "Guest"
+  memberOf:
+    - plataforma
+
+---
+# El skeleton declara 'spec.system: plataforma-uniandes'. Si el System no
+# existe, el componente se registra igual pero el catálogo marca una
+# relación colgante. Declararlo aquí evita ese warning.
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: plataforma-uniandes
+  title: "Plataforma Uniandes"
+  description: "Sistema que agrupa los microservicios generados con el Golden Path"
+spec:
+  owner: group:default/plataforma
