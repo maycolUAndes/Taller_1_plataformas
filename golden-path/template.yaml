@@ -1,0 +1,194 @@
+# =====================================================================
+# Golden Path: Microservicio NodeJS — ARTI-4219 / Fase 2
+#
+# Cuenta de GitHub destino: maycolUAndes
+# Repo del taller: https://github.com/maycolUAndes/2026-20_ARTI-4219_S3_Golden-Path
+#
+# Documentación de referencia:
+# https://backstage.io/docs/features/software-templates/writing-templates
+# =====================================================================
+
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+
+metadata:
+  name: microservicio-nodejs
+  title: "Microservicio NodeJS — Seguro por Defecto"
+  description: >
+    Golden Path para crear un nuevo microservicio NodeJS con estructura base,
+    publicarlo en tu repositorio de GitHub y registrarlo en el Software Catalog.
+  tags:
+    - nodejs
+    - microservicio
+    - golden-path
+
+# =====================================================================
+# spec: comportamiento del template.
+# 'parameters', 'steps' y 'output' SIEMPRE van anidados aquí dentro
+# (no en la raíz del documento) o el catálogo rechaza el archivo.
+# =====================================================================
+spec:
+  # Qué produce este template (se refleja en spec.type del componente generado).
+  type: service
+
+  # Quién mantiene el TEMPLATE (distinto del owner del servicio generado).
+  # Este Group se declara en './org.yaml', que debes registrar en Backstage
+  # antes que el template. Si no existe, la tarjeta muestra "unknown owner"
+  # (cosmético, no impide ejecutarlo).
+  owner: group:default/plataforma
+
+  # ===================================================================
+  # PARAMETERS: el formulario que verá el desarrollador.
+  # ===================================================================
+  parameters:
+    - title: "Información del Microservicio"
+      required:
+        - serviceName
+        - owner
+      properties:
+        serviceName:
+          title: "Nombre del Microservicio"
+          type: string
+          description: >
+            Nombre único del microservicio. Debe estar en minúsculas,
+            sin espacios ni caracteres especiales. Ejemplo: pagos-service.
+          # Validación JSON Schema:
+          #   maxLength -> tope de 50 caracteres
+          #   pattern   -> solo minúsculas, dígitos y guiones internos.
+          #                ^...$ ancla toda la cadena (sin ellos haría
+          #                match parcial y "Mi Servicio!" pasaría).
+          #                Rechaza "-api", "api-" y "api--v2".
+          maxLength: 50
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          ui:autofocus: true
+          ui:help: "Usa minúsculas, números y guiones. Ej: mi-nuevo-servicio"
+
+        owner:
+          title: "Propietario (Owner)"
+          type: string
+          description: >
+            El equipo o usuario responsable de este microservicio.
+            Debe ser una entidad válida del Software Catalog.
+          # OwnerPicker consulta el Software Catalog en vivo y devuelve un
+          # entity ref válido (p. ej. group:default/plataforma), en lugar de
+          # dejar que el usuario escriba un owner inexistente.
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind:
+                - Group
+                - User
+          ui:help: "Selecciona el equipo o usuario propietario del servicio"
+
+  # ===================================================================
+  # STEPS: las acciones automatizadas del scaffolder.
+  # ===================================================================
+  steps:
+    # -----------------------------------------------------------------
+    # PASO 1: Descargar y parametrizar el skeleton del microservicio.
+    # -----------------------------------------------------------------
+    - id: fetch-base
+      name: "Descargar y parametrizar el skeleton"
+      action: fetch:template
+      input:
+        # Ruta RELATIVA al propio template.yaml. Backstage la resuelve con
+        # la anotación backstage.io/source-location que inyecta al registrar
+        # el template. Ventaja sobre una URL absoluta a GitHub: skeleton y
+        # template viajan en la misma revisión, y no hay que editar nada
+        # al hacer fork del repositorio.
+        url: ./skeleton
+
+        # Variables disponibles en el skeleton como ${{ values.* }}.
+        # Solo existen las claves mapeadas aquí: lo que no se mapea se
+        # renderiza vacío, sin error.
+        values:
+          serviceName: ${{ parameters.serviceName }}
+          owner: ${{ parameters.owner }}
+          # Slug de GitHub para la anotación github.com/project-slug del
+          # catalog-info.yaml. No puede derivarse de 'owner' porque ese es
+          # un entity ref del catálogo (group:default/x), no una cuenta
+          # de GitHub.
+          repoSlug: "maycolUAndes/${{ parameters.serviceName }}"
+
+    # -----------------------------------------------------------------
+    # PASO 2: Publicar el código en un repositorio de GitHub.
+    # -----------------------------------------------------------------
+    - id: publish-github
+      name: "Publicar en GitHub"
+      action: publish:github
+      input:
+        # Formato obligatorio de publish:github ->
+        # <host>?owner=<cuenta-u-org>&repo=<nombre>
+        # No es una URL https:// normal.
+        repoUrl: "github.com?owner=maycolUAndes&repo=${{ parameters.serviceName }}"
+        description: "Microservicio ${{ parameters.serviceName }} — generado con el Golden Path de Backstage"
+        # 'private' es el default seguro para un servicio interno.
+        # Usa 'public' solo si el código es realmente abierto.
+        repoVisibility: private
+        defaultBranch: main
+        gitCommitMessage: "chore: scaffold inicial de ${{ parameters.serviceName }}"
+        topics:
+          - nodejs
+          - microservicio
+          - golden-path
+
+        # --- Protección de rama (TODO 9, avanzado) -----------------------
+        # Para exigir Pull Request antes de mergear en 'main':
+        #
+        #   protectDefaultBranch: true
+        #   requiredApprovingReviewCount: 1
+        #   requireCodeOwnerReviews: false
+        #
+        # ⚠️ Desactivado a propósito: las reglas de protección de rama en
+        # repositorios PRIVADOS requieren GitHub Pro/Team/Enterprise. En una
+        # cuenta personal Free, combinarlo con repoVisibility: private hace
+        # que el paso falle con 403 y la task se aborte. Actívalo si tu
+        # cuenta lo soporta o si pones el repo en 'public'.
+
+    # -----------------------------------------------------------------
+    # PASO 3: Registrar el componente en el Software Catalog.
+    # -----------------------------------------------------------------
+    - id: register-catalog
+      name: "Registrar en el Software Catalog"
+      action: catalog:register
+      input:
+        # repoContentsUrl (no remoteUrl): apunta al CONTENIDO del repo en su
+        # rama por defecto (.../blob/main), que es la base a la que se le
+        # concatena catalogInfoPath. Con remoteUrl la URL sale malformada
+        # y el registro falla al no encontrar el descriptor.
+        #
+        # Nota de sintaxis: corchetes y comillas, no punto. En
+        # steps.publish-github.output Nunjucks leería el guion como una
+        # resta y la expresión no resuelve.
+        repoContentsUrl: ${{ steps['publish-github'].output.repoContentsUrl }}
+        catalogInfoPath: "/catalog-info.yaml"
+
+  # ===================================================================
+  # OUTPUT: qué se le muestra al usuario al terminar la task.
+  # ===================================================================
+  output:
+    links:
+      # Link EXTERNO -> se usa 'url'.
+      - title: "Ver repositorio en GitHub"
+        url: ${{ steps['publish-github'].output.remoteUrl }}
+        icon: github
+
+      # Link INTERNO al portal -> se usa 'entityRef'. Backstage lo traduce a
+      # /catalog/default/component/<nombre>. Escribir esa ruta a mano
+      # funciona hoy y se rompe si cambia el namespace o el baseUrl.
+      - title: "Ver en el Software Catalog"
+        entityRef: ${{ steps['register-catalog'].output.entityRef }}
+        icon: catalog
+
+    text:
+      - title: "Siguientes pasos"
+        content: |
+          Clona el repositorio y arranca el servicio en local:
+
+          ```bash
+          git clone ${{ steps['publish-github'].output.remoteUrl }}
+          cd ${{ parameters.serviceName }}
+          npm install && npm run dev
+          ```
+
+          Comprueba el health check: `curl http://localhost:3000/health`
